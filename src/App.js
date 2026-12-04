@@ -46,6 +46,7 @@ import TicketDashboard from "./components/Admin/TicketDashboard";
 import TicketOrders from "./components/Admin/TicketOrders";
 import EventTicketView from "./components/Admin/EventTicketView";
 import QrCheckin from "./components/Admin/QrCheckin";
+import ChatBot from "./components/ChatBot";
 
 // 👇 create a wrapper component to manage layout
 function AppLayout() {
@@ -65,6 +66,7 @@ function AppLayout() {
         <AppRoutes />
       </div>
       {!isAdminRoute && <Footer />}
+      {!isAdminRoute && <ChatBot />}
     </>
   );
 }
