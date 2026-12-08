@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const dotenv = require('dotenv');
-const Admin = require('../models/Admin'); 
+const Admin = require('../models/Admin');
+const { ensureDefaultCategories } = require('../services/c2bCategoryService');
 
 dotenv.config();
 
@@ -26,6 +27,9 @@ const connectdb = async () => {
       await admin.save();
       console.log('Default EUSDA admin user created:', admin);
     }
+
+    await ensureDefaultCategories();
+    console.log('Default C2B transaction categories ensured');
   } catch (err) {
     console.log('MongoDB connection error:', err);
     process.exit(1); // Exit the process with an error code
