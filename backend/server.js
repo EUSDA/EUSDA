@@ -176,6 +176,7 @@ app.use(rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 100,
   message: "Too many requests from this IP, please try again later.",
+  skip: (req) => req.originalUrl.startsWith("/api/trxdata/c2b/"),
 }));
 
 // ROUTES
@@ -199,6 +200,13 @@ app.use("/api/bs", require('./routes/BsRegRoute')); // Bible Study Registration 
 app.use("/api/register", require('./routes/RegistrationRoute')); // First-Year Registration routes
 app.use("/api/ticket-orders", require('./routes/TicketOrderRoute')); // Event Ticket Orders (Phase 1+)
 app.use("/api/admin/ticketing", require('./routes/AdminTicketingRoute')); // Admin Ticketing Dashboard (Phase 4)
+app.use("/api/trxdata/c2b", rateLimit({
+  windowMs: 60 * 1000,
+  max: 600,
+  standardHeaders: true,
+  legacyHeaders: false,
+}));
+app.use("/api/trxdata", require('./routes/trxdataRoute')); // M-Pesa C2B Treasury transaction routes
 
 // Browser redirect for Paystack callback during local dev / ngrok proxy
 app.get("/payment/callback", (req, res) => {
