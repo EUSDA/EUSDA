@@ -6,6 +6,8 @@ const auditEntrySchema = new mongoose.Schema(
     fromStatus: { type: String, default: null },
     toStatus: { type: String, default: null },
     categoryName: { type: String, default: null },
+    previousValue: { type: mongoose.Schema.Types.Mixed, default: null },
+    newValue: { type: mongoose.Schema.Types.Mixed, default: null },
     actor: { type: String, default: "system" },
     note: { type: String, default: null },
     timestamp: { type: Date, default: Date.now },
@@ -35,6 +37,15 @@ const c2bTransactionSchema = new mongoose.Schema(
         message: "Transaction amount must be a finite positive number.",
       },
     },
+    amountCents: {
+      type: Number,
+      default: null,
+      validate: {
+        validator: (value) =>
+          value === null || (Number.isSafeInteger(value) && value > 0),
+        message: "Transaction amountCents must be null or a positive safe integer.",
+      },
+    },
     rawTransAmount: {
       type: String,
       required: true,
@@ -59,6 +70,11 @@ const c2bTransactionSchema = new mongoose.Schema(
     transTime: {
       type: Date,
       required: true,
+      index: true,
+    },
+    transTimeUtc: {
+      type: Date,
+      default: null,
       index: true,
     },
     rawTransTime: {
@@ -147,5 +163,13 @@ const c2bTransactionSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+c2bTransactionSchema.index({ transTimeUtc: -1, createdAt: -1 });
+c2bTransactionSchema.index({ transTime: -1, createdAt: -1 });
+c2bTransactionSchema.index({ status: 1, transTimeUtc: -1 });
+c2bTransactionSchema.index({ status: 1, category: 1, transTimeUtc: -1 });
+c2bTransactionSchema.index({ msisdn: 1, transTimeUtc: -1 });
+c2bTransactionSchema.index({ category: 1, transTimeUtc: -1 });
+c2bTransactionSchema.index({ requiresManualReview: 1, transTimeUtc: -1 });
 
 module.exports = mongoose.model("C2BTransaction", c2bTransactionSchema);
