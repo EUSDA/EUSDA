@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
 const DefaultTransactionCategory = require("../models/TransactionCategory");
+const DefaultC2BAuditLog = require("../models/C2BAuditLog");
+const { runWithOptionalTransaction } = require("../utils/dbTransaction");
 
 const DEFAULT_CATEGORIES = [
   {
@@ -55,7 +57,46 @@ function normalizeAliases(aliases, primaryKey) {
   return result;
 }
 
-function createCategoryService({ TransactionCategory = DefaultTransactionCategory } = {}) {
+function snapshotCategory(category) {
+  return {
+    name: category.name,
+    normalizedKey: category.normalizedKey,
+    aliases: Array.isArray(category.aliases) ? [...category.aliases] : [],
+    description: category.description || "",
+    isActive: Boolean(category.isActive),
+  };
+}
+
+function normalizeAuditNote(note) {
+  return typeof note === "string" && note.trim() ? note.trim() : null;
+}
+
+function createCategoryService({
+  TransactionCategory = DefaultTransactionCategory,
+  C2BAuditLog,
+  withTransaction = runWithOptionalTransaction,
+  logger = console,
+} = {}) {
+  const AuditModel =
+    C2BAuditLog !== undefined
+      ? C2BAuditLog
+      : TransactionCategory === DefaultTransactionCategory
+      ? DefaultC2BAuditLog
+      : null;
+
+  async function writeCategoryAuditLog(entry, session = null) {
+    if (!AuditModel) return;
+    try {
+      if (session) {
+        await AuditModel.create([entry], { session });
+      } else {
+        await AuditModel.create(entry);
+      }
+    } catch (auditErr) {
+      if (session) throw auditErr;
+      logger.error("[C2B Category] Non-fatal audit log write failure:", auditErr.message);
+    }
+  }
   async function ensureDefaultCategories() {
     for (const cat of DEFAULT_CATEGORIES) {
       await TransactionCategory.updateOne(
@@ -116,6 +157,7 @@ function createCategoryService({ TransactionCategory = DefaultTransactionCategor
     description = "",
     isActive = true,
     actor = "admin",
+    note = null,
   }) {
     if (typeof name !== "string" || !name.trim()) {
       throw createServiceError("Category name is required.", 400, "INVALID_CATEGORY_NAME");
@@ -124,6 +166,8 @@ function createCategoryService({ TransactionCategory = DefaultTransactionCategor
     const trimmedName = name.trim();
     const normalizedKey = trimmedName.toLowerCase();
     const normalizedAliases = normalizeAliases(aliases, normalizedKey);
+    const resolvedActor = actor || "admin";
+    const normalizedNote = normalizeAuditNote(note);
 
     const existing = await TransactionCategory.findOne({ normalizedKey });
     if (existing) {
@@ -135,13 +179,46 @@ function createCategoryService({ TransactionCategory = DefaultTransactionCategor
     }
 
     try {
-      return await TransactionCategory.create({
-        name: trimmedName,
-        normalizedKey,
-        aliases: normalizedAliases,
-        description: typeof description === "string" ? description.trim() : "",
-        isActive: Boolean(isActive),
-        createdBy: actor || "admin",
+      return await withTransaction(async (session) => {
+        const docPayload = {
+          name: trimmedName,
+          normalizedKey,
+          aliases: normalizedAliases,
+          description: typeof description === "string" ? description.trim() : "",
+          isActive: Boolean(isActive),
+          createdBy: resolvedActor,
+        };
+
+        let created;
+        if (session) {
+          const docs = await TransactionCategory.create([docPayload], { session });
+          created = docs[0];
+        } else {
+          created = await TransactionCategory.create(docPayload);
+        }
+
+        const now = new Date();
+        const newValue = snapshotCategory(created);
+        await writeCategoryAuditLog(
+          {
+            category: created._id,
+            action: "CATEGORY_CREATED",
+            actor: resolvedActor,
+            previousValue: null,
+            newValue,
+            note: normalizedNote,
+            timestamp: now,
+            details: {
+              categoryId: String(created._id),
+              previousValue: null,
+              newValue,
+              note: normalizedNote,
+            },
+          },
+          session
+        );
+
+        return created;
       });
     } catch (err) {
       if (err && err.code === 11000) {
@@ -155,7 +232,7 @@ function createCategoryService({ TransactionCategory = DefaultTransactionCategor
     }
   }
 
-  async function updateCategory(categoryId, updates = {}) {
+  async function updateCategory(categoryId, updates = {}, options = {}) {
     if (!mongoose.Types.ObjectId.isValid(categoryId)) {
       throw createServiceError("Invalid category ID.", 400, "INVALID_CATEGORY_ID");
     }
@@ -164,6 +241,11 @@ function createCategoryService({ TransactionCategory = DefaultTransactionCategor
     if (!category) {
       throw createServiceError("Category not found.", 404, "CATEGORY_NOT_FOUND");
     }
+
+    const previousValue = snapshotCategory(category);
+    const resolvedActor = options.actor || updates.actor || "admin";
+    const rawNote = options.note !== undefined ? options.note : updates.note;
+    const normalizedNote = normalizeAuditNote(rawNote);
 
     if (updates.name !== undefined) {
       if (typeof updates.name !== "string" || !updates.name.trim()) {
@@ -198,8 +280,39 @@ function createCategoryService({ TransactionCategory = DefaultTransactionCategor
       category.isActive = Boolean(updates.isActive);
     }
 
-    await category.save();
-    return category;
+    const newValue = snapshotCategory(category);
+    const action =
+      previousValue.isActive && !newValue.isActive
+        ? "CATEGORY_DEACTIVATED"
+        : !previousValue.isActive && newValue.isActive
+        ? "CATEGORY_REACTIVATED"
+        : "CATEGORY_UPDATED";
+
+    return withTransaction(async (session) => {
+      await category.save(session ? { session } : undefined);
+
+      const now = new Date();
+      await writeCategoryAuditLog(
+        {
+          category: category._id,
+          action,
+          actor: resolvedActor,
+          previousValue,
+          newValue,
+          note: normalizedNote,
+          timestamp: now,
+          details: {
+            categoryId: String(category._id),
+            previousValue,
+            newValue,
+            note: normalizedNote,
+          },
+        },
+        session
+      );
+
+      return category;
+    });
   }
 
   return {
