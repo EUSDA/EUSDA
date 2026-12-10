@@ -1,6 +1,6 @@
 const express = require("express");
 const authenticateToken = require("../authToken");
-const requireAdmin = require("../middleware/requireAdmin");
+const requireTreasurer = require("../middleware/requireTreasurer");
 const c2bCallbackGuard = require("../middleware/c2bCallbackGuard");
 const { createC2BTransactionController } = require("../controllers/c2bTransactionController");
 
@@ -12,27 +12,33 @@ function createTrxdataRouter(controllerDeps = {}) {
   router.post("/c2b/confirmation", c2bCallbackGuard, controller.handleC2BConfirmation);
   router.post("/c2b/validation", c2bCallbackGuard, controller.validateC2B);
 
-  // Protected Administrative / Treasury Endpoints
-  router.get("/categories", authenticateToken, requireAdmin, controller.listCategories);
-  router.post("/categories", authenticateToken, requireAdmin, controller.createCategory);
-  router.patch("/categories/:id", authenticateToken, requireAdmin, controller.updateCategory);
+  // Protected Treasury Endpoints (treasurer, super_admin)
+  router.get("/categories", authenticateToken, requireTreasurer, controller.listCategories);
+  router.post("/categories", authenticateToken, requireTreasurer, controller.createCategory);
+  router.patch("/categories/:id", authenticateToken, requireTreasurer, controller.updateCategory);
 
   router.get(
     "/transactions/review-queue",
     authenticateToken,
-    requireAdmin,
+    requireTreasurer,
     controller.listReviewQueue
   );
-  router.get("/transactions", authenticateToken, requireAdmin, controller.listTransactions);
-  router.get("/transactions/:id", authenticateToken, requireAdmin, controller.getTransaction);
+  router.get("/transactions", authenticateToken, requireTreasurer, controller.listTransactions);
+  router.get("/transactions/:id", authenticateToken, requireTreasurer, controller.getTransaction);
   router.patch(
     "/transactions/:id/categorize",
     authenticateToken,
-    requireAdmin,
+    requireTreasurer,
     controller.manuallyCategorizeTransaction
   );
 
-  router.get("/quarantine", authenticateToken, requireAdmin, controller.listQuarantinedCallbacks);
+  router.get("/quarantine", authenticateToken, requireTreasurer, controller.listQuarantinedCallbacks);
+  router.get(
+    "/reports/summary",
+    authenticateToken,
+    requireTreasurer,
+    controller.getReportSummary
+  );
 
   return router;
 }
