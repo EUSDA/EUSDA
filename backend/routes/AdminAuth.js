@@ -1,50 +1,162 @@
 const express = require("express");
-const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
-const Admin = require("../models/Admin");
-const authenticateToken = require("../authToken"); // Assuming authenticateToken is your middleware to verify JWT
+const defaultAuthenticateToken = require("../authToken");
+const requireAdmin = require("../middleware/requireAdmin");
+const requireSuperAdmin = require("../middleware/requireSuperAdmin");
+const defaultAdminUserService = require("../services/adminUserService");
 
-const router = express.Router(); // Create the router instance
+function handleAuthServiceError(res, err, fallbackMessage) {
+  const status = err.statusCode || 500;
+  return res.status(status).json({
+    success: false,
+    code: err.code || "SERVER_ERROR",
+    message: status >= 500 ? fallbackMessage : err.message,
+  });
+}
 
-  // Admin login route
+function createAdminAuthRouter({
+  userService = defaultAdminUserService,
+  authenticateToken = defaultAuthenticateToken,
+} = {}) {
+  const router = express.Router();
+
+  function getActor(req) {
+    return req.user?.username || req.user?.id || "super_admin";
+  }
+
+  // Login (admin, treasurer, super_admin)
   router.post("/login", async (req, res) => {
-    const { username, password } = req.body;
-
-    if (!username || !password) {
-      return res.status(400).json({ message: "Please provide username and password" });
-    }
-
     try {
-      const admin = await Admin.findOne({ username: username });
-      if (!admin) {
-        return res.status(401).json({ message: "Invalid username or password" });
-      }
-
-      const isMatch = await bcrypt.compare(password, admin.password);
-      if (!isMatch) {
-        return res.status(401).json({ message: "Invalid username or password" });
-      }
-
-      const token = jwt.sign({ id: admin._id, role: "admin" }, process.env.JWT_SECRET, {
-        expiresIn: "1h",
-      });
-
-      res.status(200).json({ message: "Login successful", token });
-    } catch (error) {
-      res.status(500).json({ message: "Server error", error: error.message });
+      const { username, password } = req.body || {};
+      const result = await userService.login({ username, password });
+      return res.status(200).json(result);
+    } catch (err) {
+      return handleAuthServiceError(res, err, "Server error");
     }
   });
 
-// Admin Dashboard route
-router.get("/admin-dashboard", authenticateToken, async (req, res) => {
-  try {
-    if (req.user.role !== "admin") {
-      return res.status(403).json({ message: "Access denied: Admins only" });
-    }
-    res.status(200).json({ message: "Welcome to the admin dashboard" });
-  } catch (error) {
-    res.status(500).json({ message: "Error accessing admin dashboard", error: error.message });
-  }
-});
+  // Main-site Admin Dashboard (admin, super_admin)
+  router.get("/admin-dashboard", authenticateToken, requireAdmin, async (req, res) => {
+    return res.status(200).json({ message: "Welcome to the admin dashboard" });
+  });
 
-module.exports = router;
+  // Authenticated user password change (including first-login mustChangePassword flow)
+  router.post("/change-password", authenticateToken, async (req, res) => {
+    try {
+      const { currentPassword, newPassword } = req.body || {};
+      const user = await userService.changePassword({
+        userId: req.user?.id,
+        currentPassword,
+        newPassword,
+      });
+      return res.status(200).json({
+        success: true,
+        message: "Password updated successfully.",
+        user,
+      });
+    } catch (err) {
+      return handleAuthServiceError(res, err, "Failed to change password.");
+    }
+  });
+
+  // Super-admin-only user management (no public registration for privileged roles)
+  router.post("/users", authenticateToken, requireSuperAdmin, async (req, res) => {
+    try {
+      const { username, password, role, mustChangePassword, note } = req.body || {};
+      const user = await userService.createUser({
+        username,
+        password,
+        role,
+        mustChangePassword: mustChangePassword !== undefined ? mustChangePassword : true,
+        actor: getActor(req),
+        note,
+      });
+      return res.status(201).json({
+        success: true,
+        message: "User created successfully.",
+        user,
+      });
+    } catch (err) {
+      return handleAuthServiceError(res, err, "Failed to create user.");
+    }
+  });
+
+  router.get("/users", authenticateToken, requireSuperAdmin, async (req, res) => {
+    try {
+      const { role, isActive } = req.query;
+      const users = await userService.listUsers({ role, isActive });
+      return res.status(200).json({ users });
+    } catch (err) {
+      return handleAuthServiceError(res, err, "Failed to list users.");
+    }
+  });
+
+  router.patch("/users/:id", authenticateToken, requireSuperAdmin, async (req, res) => {
+    try {
+      const { role, isActive, note } = req.body || {};
+      const user = await userService.updateUser(
+        req.params.id,
+        { role, isActive, note },
+        { actor: getActor(req), actorId: req.user?.id }
+      );
+      return res.status(200).json({
+        success: true,
+        message: "User updated successfully.",
+        user,
+      });
+    } catch (err) {
+      return handleAuthServiceError(res, err, "Failed to update user.");
+    }
+  });
+
+  router.patch("/users/:id/status", authenticateToken, requireSuperAdmin, async (req, res) => {
+    try {
+      const { isActive, note } = req.body || {};
+      const user = await userService.updateUser(
+        req.params.id,
+        { isActive, note },
+        { actor: getActor(req), actorId: req.user?.id }
+      );
+      return res.status(200).json({
+        success: true,
+        message: "User status updated successfully.",
+        user,
+      });
+    } catch (err) {
+      return handleAuthServiceError(res, err, "Failed to update user status.");
+    }
+  });
+
+  router.post(
+    "/users/:id/reset-password",
+    authenticateToken,
+    requireSuperAdmin,
+    async (req, res) => {
+      try {
+        const { newPassword, mustChangePassword, note } = req.body || {};
+        const user = await userService.resetPassword(
+          req.params.id,
+          {
+            newPassword,
+            mustChangePassword: mustChangePassword !== undefined ? mustChangePassword : true,
+            note,
+          },
+          { actor: getActor(req) }
+        );
+        return res.status(200).json({
+          success: true,
+          message: "Password reset successfully.",
+          user,
+        });
+      } catch (err) {
+        return handleAuthServiceError(res, err, "Failed to reset password.");
+      }
+    }
+  );
+
+  return router;
+}
+
+const defaultRouter = createAdminAuthRouter();
+defaultRouter.createAdminAuthRouter = createAdminAuthRouter;
+
+module.exports = defaultRouter;
