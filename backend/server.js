@@ -145,6 +145,7 @@ const allowedOrigins = [
   "https://rainbow-sable-9cb080.netlify.app",
   "https://eusda-1.onrender.com", // Added Render production URL 
   "https://eusda.co.ke", // Production URL
+  "https://accounts.eusda.co.ke", //Treasury/accounts dedicated frontend url
 ];
 
 app.use(cors({
