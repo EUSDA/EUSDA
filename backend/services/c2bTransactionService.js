@@ -10,6 +10,12 @@ const {
 } = require("../utils/c2bNormalizer");
 const { IdempotencyCoordinator } = require("../utils/idempotencyCoordinator");
 const { runWithOptionalTransaction } = require("../utils/dbTransaction");
+const {
+  buildC2BTransactionFilter,
+  parsePaginationParams,
+  parseSortParams,
+  serializeTransactionRecord,
+} = require("../utils/c2bFilterBuilder");
 
 function createServiceError(message, statusCode = 400, code = "TRX_ERROR") {
   const err = new Error(message);
@@ -26,6 +32,7 @@ function createC2BTransactionService({
   categoryService = defaultCategoryService,
   coordinator = new IdempotencyCoordinator(),
   withTransaction = runWithOptionalTransaction,
+  nowProvider = () => new Date(),
   logger = console,
 } = {}) {
   async function writeAuditLog(entry, session = null) {
@@ -101,11 +108,13 @@ function createC2BTransactionService({
       transId: normalized.transId,
       transactionType: normalized.transactionType,
       amount: normalized.amount,
+      amountCents: normalized.amountCents,
       rawTransAmount: normalized.rawTransAmount,
       currency: normalized.currency,
       rawBillRefNumber: normalized.rawBillRefNumber,
       normalizedBillRefNumber: normalized.normalizedBillRefNumber,
       transTime: normalized.transTime,
+      transTimeUtc: normalized.transTimeUtc || normalized.transTime,
       rawTransTime: normalized.rawTransTime,
       msisdn: normalized.msisdn,
       businessShortCode: normalized.businessShortCode,
@@ -374,47 +383,58 @@ function createC2BTransactionService({
     });
   }
 
-  async function listTransactions({
-    status,
-    categoryId,
-    transId,
-    requiresManualReview,
-    page = 1,
-    limit = 50,
-  } = {}) {
-    const filter = {};
-    if (status) filter.status = status;
-    if (categoryId && mongoose.Types.ObjectId.isValid(categoryId)) {
-      filter.category = categoryId;
-    }
-    if (transId) filter.transId = String(transId).trim();
-    if (requiresManualReview !== undefined) {
-      filter.requiresManualReview =
-        requiresManualReview === true || requiresManualReview === "true";
-    }
+  async function listTransactions(query = {}) {
+    const { filter, dateRange } = buildC2BTransactionFilter(query, {
+      allowAllPeriod: true,
+      defaultPeriod: "today",
+      now: query.now || nowProvider(),
+    });
+    const { page, limit, maxLimit } = parsePaginationParams(query);
+    const { sortBy, sortOrder, sortSpec } = parseSortParams(query);
 
-    const pageNum = Math.max(1, Number(page) || 1);
-    const limitNum = Math.min(200, Math.max(1, Number(limit) || 50));
-
-    const [transactions, total] = await Promise.all([
+    const [docs, total] = await Promise.all([
       C2BTransaction.find(filter)
-        .sort({ transTime: -1, createdAt: -1 })
-        .skip((pageNum - 1) * limitNum)
-        .limit(limitNum),
+        .sort(sortSpec)
+        .skip((page - 1) * limit)
+        .limit(limit),
       C2BTransaction.countDocuments(filter),
     ]);
 
+    const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
+
     return {
-      transactions,
+      transactions: docs.map(serializeTransactionRecord),
       total,
-      page: pageNum,
-      limit: limitNum,
+      page,
+      limit,
+      pagination: {
+        total,
+        page,
+        limit,
+        maxLimit,
+        totalPages,
+        hasNextPage: page * limit < total,
+        hasPrevPage: page > 1,
+      },
+      period: {
+        period: dateRange.period,
+        timezone: dateRange.timezone,
+        fromDate: dateRange.fromDate,
+        toDate: dateRange.toDate,
+        start: dateRange.startUtc ? dateRange.startUtc.toISOString() : null,
+        end: dateRange.endUtc ? dateRange.endUtc.toISOString() : null,
+      },
+      sort: {
+        sortBy,
+        sortOrder,
+      },
     };
   }
 
   async function listReviewQueue({ page = 1, limit = 50 } = {}) {
     return listTransactions({
       status: "MANUAL_REVIEW",
+      period: "all",
       page,
       limit,
     });
@@ -458,7 +478,23 @@ function createC2BTransactionService({
     }
 
     const now = new Date();
+    const resolvedActor = actor || "admin";
+    const normalizedNote = typeof note === "string" && note.trim() ? note.trim() : null;
     const previousStatus = txn.status;
+    const previousValue = {
+      status: txn.status,
+      categoryId: txn.category ? String(txn.category) : null,
+      categoryName: txn.categoryName || null,
+      categorizationMethod: txn.categorizationMethod || "PENDING",
+      requiresManualReview: Boolean(txn.requiresManualReview),
+    };
+    const newValue = {
+      status: "CATEGORIZED",
+      categoryId: String(category._id),
+      categoryName: category.name,
+      categorizationMethod: "MANUAL",
+      requiresManualReview: false,
+    };
 
     const updated = await withTransaction(async (session) => {
       const doc = await C2BTransaction.findOneAndUpdate(
@@ -472,7 +508,7 @@ function createC2BTransactionService({
             requiresManualReview: false,
             reviewReason: null,
             categorizedAt: now,
-            categorizedBy: actor || "admin",
+            categorizedBy: resolvedActor,
           },
           $push: {
             auditHistory: {
@@ -480,8 +516,10 @@ function createC2BTransactionService({
               fromStatus: previousStatus,
               toStatus: "CATEGORIZED",
               categoryName: category.name,
-              actor: actor || "admin",
-              note: note || null,
+              previousValue,
+              newValue,
+              actor: resolvedActor,
+              note: normalizedNote,
               timestamp: now,
             },
           },
@@ -494,11 +532,19 @@ function createC2BTransactionService({
           transaction: txn._id,
           transId: txn.transId,
           action: "MANUAL_CATEGORIZED",
-          actor: actor || "admin",
+          actor: resolvedActor,
+          previousValue,
+          newValue,
+          note: normalizedNote,
+          timestamp: now,
           details: {
             fromStatus: previousStatus,
+            toStatus: "CATEGORIZED",
+            categoryId: String(category._id),
             categoryName: category.name,
-            note: note || null,
+            previousValue,
+            newValue,
+            note: normalizedNote,
           },
         },
         session
