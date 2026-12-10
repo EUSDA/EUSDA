@@ -4,13 +4,7 @@ const mongoose = require("mongoose");
 const TicketOrder = require("../models/TicketOrder");
 const Event = require("../models/Event");
 const authenticateToken = require("../authToken");
-
-const requireAdmin = (req, res, next) => {
-  if (req.user?.role !== "admin") {
-    return res.status(403).json({ message: "Access denied: Admins only" });
-  }
-  next();
-};
+const requireAdmin = require("../middleware/requireAdmin");
 
 router.use(authenticateToken, requireAdmin);
 
