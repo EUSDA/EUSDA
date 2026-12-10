@@ -1,9 +1,11 @@
 const defaultTransactionService = require("../services/c2bTransactionService");
 const defaultCategoryService = require("../services/c2bCategoryService");
+const defaultReportService = require("../services/c2bReportService");
 
 function createC2BTransactionController({
   transactionService = defaultTransactionService,
   categoryService = defaultCategoryService,
+  reportService = defaultReportService,
   logger = console,
 } = {}) {
   function getActor(req) {
@@ -72,14 +74,37 @@ function createC2BTransactionController({
 
   async function listTransactions(req, res) {
     try {
-      const { status, categoryId, transId, requiresManualReview, page, limit } = req.query;
-      const data = await transactionService.listTransactions({
+      const {
+        from,
+        to,
+        period,
         status,
         categoryId,
         transId,
         requiresManualReview,
+        phoneNumber,
+        payerName,
+        billRefNumber,
         page,
         limit,
+        sortBy,
+        sortOrder,
+      } = req.query;
+      const data = await transactionService.listTransactions({
+        from,
+        to,
+        period,
+        status,
+        categoryId,
+        transId,
+        requiresManualReview,
+        phoneNumber,
+        payerName,
+        billRefNumber,
+        page,
+        limit,
+        sortBy,
+        sortOrder,
       });
       return res.status(200).json(data);
     } catch (err) {
@@ -139,6 +164,16 @@ function createC2BTransactionController({
     }
   }
 
+  async function getReportSummary(req, res) {
+    try {
+      const { period, from, to } = req.query;
+      const summary = await reportService.getSummaryReport({ period, from, to });
+      return res.status(200).json(summary);
+    } catch (err) {
+      return handleServiceError(res, err, "Failed to generate treasury summary report.");
+    }
+  }
+
   async function listCategories(req, res) {
     try {
       const includeInactive = req.query.includeInactive === "true";
@@ -151,13 +186,14 @@ function createC2BTransactionController({
 
   async function createCategory(req, res) {
     try {
-      const { name, aliases, description, isActive } = req.body || {};
+      const { name, aliases, description, isActive, note } = req.body || {};
       const category = await categoryService.createCategory({
         name,
         aliases,
         description,
         isActive: isActive !== undefined ? isActive : true,
         actor: getActor(req),
+        note,
       });
       return res.status(201).json({
         success: true,
@@ -171,7 +207,11 @@ function createC2BTransactionController({
 
   async function updateCategory(req, res) {
     try {
-      const category = await categoryService.updateCategory(req.params.id, req.body || {});
+      const { note, ...updates } = req.body || {};
+      const category = await categoryService.updateCategory(req.params.id, updates, {
+        actor: getActor(req),
+        note,
+      });
       return res.status(200).json({
         success: true,
         message: "Category updated successfully.",
@@ -190,6 +230,7 @@ function createC2BTransactionController({
     getTransaction,
     manuallyCategorizeTransaction,
     listQuarantinedCallbacks,
+    getReportSummary,
     listCategories,
     createCategory,
     updateCategory,
