@@ -121,7 +121,7 @@ export function AmountsPieChartCard({ summary, isLoading }) {
           </div>
         ) : (
           <>
-            <div className="relative mx-auto flex size-40 shrink-0 items-center justify-center md:my-auto md:size-48 lg:aspect-square lg:h-auto lg:w-full lg:max-w-[208px]">
+            <div className="relative mx-auto flex size-40 shrink-0 items-center justify-center md:my-auto md:size-48 lg:aspect-square lg:h-auto lg:w-full lg:max-w-52">
               <svg
                 viewBox="0 0 150 150"
                 className="size-full -rotate-90"
@@ -174,7 +174,7 @@ export function AmountsPieChartCard({ summary, isLoading }) {
                 })}
               </svg>
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
-                <span className="max-w-[96px] truncate text-[11px] font-medium text-muted-foreground">
+                <span className="max-w-24 truncate text-[11px] font-medium text-muted-foreground">
                   {activeSegment ? activeSegment.name : "Total"}
                 </span>
                 <span
