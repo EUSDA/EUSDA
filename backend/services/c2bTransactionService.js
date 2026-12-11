@@ -7,6 +7,7 @@ const defaultCategoryService = require("./c2bCategoryService");
 const {
   validateAndNormalizeC2BPayload,
   sanitizeCallbackForLog,
+  formatCentsToDecimal,
 } = require("../utils/c2bNormalizer");
 const { IdempotencyCoordinator } = require("../utils/idempotencyCoordinator");
 const { runWithOptionalTransaction } = require("../utils/dbTransaction");
@@ -392,14 +393,34 @@ function createC2BTransactionService({
     const { page, limit, maxLimit } = parsePaginationParams(query);
     const { sortBy, sortOrder, sortSpec } = parseSortParams(query);
 
-    const [docs, total] = await Promise.all([
+    const centsExpr = {
+      $ifNull: ["$amountCents", { $round: [{ $multiply: ["$amount", 100] }, 0] }],
+    };
+
+    const [docs, total, aggRows] = await Promise.all([
       C2BTransaction.find(filter)
         .sort(sortSpec)
         .skip((page - 1) * limit)
         .limit(limit),
       C2BTransaction.countDocuments(filter),
+      C2BTransaction.aggregate([
+        { $match: filter },
+        {
+          $group: {
+            _id: null,
+            amountCents: { $sum: centsExpr },
+            count: { $sum: 1 },
+            currency: { $first: "$currency" },
+          },
+        },
+      ]),
     ]);
 
+    const aggSummary = aggRows?.[0] || {};
+    const rawCents = Number(aggSummary.amountCents || 0);
+    const totalAmountCents = Number.isSafeInteger(rawCents)
+      ? rawCents
+      : Math.round(rawCents);
     const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
 
     return {
@@ -415,6 +436,12 @@ function createC2BTransactionService({
         totalPages,
         hasNextPage: page * limit < total,
         hasPrevPage: page > 1,
+      },
+      totals: {
+        currency: aggSummary.currency || "KES",
+        amount: formatCentsToDecimal(totalAmountCents),
+        amountCents: totalAmountCents,
+        count: total,
       },
       period: {
         period: dateRange.period,
