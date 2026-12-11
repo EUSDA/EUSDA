@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -229,7 +229,11 @@ function SortableHeaderButton({
   );
 }
 
-function TableSkeletonRows() {
+function TableSkeletonRows({
+  showPhone = true,
+  hasEditableCategory = false,
+  hasActionColumn = false,
+}) {
   return Array.from({ length: 10 }).map((_, idx) => (
     <tr key={idx} className="border-b border-border/50">
       <td className="px-3 py-2">
@@ -241,14 +245,16 @@ function TableSkeletonRows() {
       <td className="px-3 py-2">
         <Skeleton className="h-3.5 w-32" />
       </td>
-      <td className="px-3 py-2">
-        <Skeleton className="h-3.5 w-24" />
-      </td>
+      {showPhone && (
+        <td className="px-3 py-2">
+          <Skeleton className="h-3.5 w-24" />
+        </td>
+      )}
       <td className="px-3 py-2">
         <Skeleton className="h-3.5 w-20" />
       </td>
       <td className="px-3 py-2">
-        <Skeleton className="h-3.5 w-20" />
+        <Skeleton className={hasEditableCategory ? "h-7 w-36" : "h-3.5 w-20"} />
       </td>
       <td className="px-3 py-2">
         <Skeleton className="h-5 w-24 rounded-full" />
@@ -256,6 +262,11 @@ function TableSkeletonRows() {
       <td className="px-3 py-2 text-right">
         <Skeleton className="ml-auto h-3.5 w-20" />
       </td>
+      {hasActionColumn && (
+        <td className="px-3 py-2 text-right">
+          <Skeleton className="ml-auto h-7 w-16" />
+        </td>
+      )}
     </tr>
   ));
 }
@@ -288,12 +299,29 @@ export function TransactionsTable({
   sortOrder,
   isLoading,
   error,
-  hasActiveFilters,
+  hasActiveFilters = false,
   onToggleSort,
   onClearFilters,
   onRetry,
+  showPhone = true,
+  errorTitle = "Could not load transactions",
+  emptyTitle = "No matching transactions",
+  emptyDescription,
+  actionColumnHeader = "Action",
+  renderCategoryCell,
+  renderActionCell,
+  renderRowFeedback,
 }) {
   const [copiedId, setCopiedId] = useState("");
+  const hasSortableHeaders = typeof onToggleSort === "function";
+  const hasActionColumn = typeof renderActionCell === "function";
+  const colCount = 7 + (showPhone ? 1 : 0) + (hasActionColumn ? 1 : 0);
+
+  const resolvedEmptyDescription =
+    emptyDescription ??
+    (hasActiveFilters
+      ? "No C2B transactions match your current filters and date range."
+      : "No confirmed M-Pesa C2B transactions have been recorded for this period yet.");
 
   const handleCopyTransId = async (transId) => {
     if (!transId) return;
@@ -316,7 +344,7 @@ export function TransactionsTable({
         </div>
         <div className="max-w-md space-y-1">
           <p className="text-sm font-semibold text-foreground">
-            Could not load transactions
+            {errorTitle}
           </p>
           <p className="text-xs text-muted-foreground">{error}</p>
         </div>
@@ -336,15 +364,13 @@ export function TransactionsTable({
         </div>
         <div className="max-w-sm space-y-1">
           <p className="text-sm font-semibold text-foreground">
-            No matching transactions
+            {emptyTitle}
           </p>
           <p className="text-xs text-muted-foreground">
-            {hasActiveFilters
-              ? "No C2B transactions match your current filters and date range."
-              : "No confirmed M-Pesa C2B transactions have been recorded for this period yet."}
+            {resolvedEmptyDescription}
           </p>
         </div>
-        {hasActiveFilters && (
+        {hasActiveFilters && onClearFilters && (
           <Button
             type="button"
             variant="outline"
@@ -368,21 +394,27 @@ export function TransactionsTable({
               <th
                 scope="col"
                 aria-sort={
-                  sortBy === "transTime"
-                    ? sortOrder === "asc"
-                      ? "ascending"
-                      : "descending"
-                    : "none"
+                  hasSortableHeaders
+                    ? sortBy === "transTime"
+                      ? sortOrder === "asc"
+                        ? "ascending"
+                        : "descending"
+                      : "none"
+                    : undefined
                 }
                 className="whitespace-nowrap px-3 py-2"
               >
-                <SortableHeaderButton
-                  label="Date & Time"
-                  column="transTime"
-                  sortBy={sortBy}
-                  sortOrder={sortOrder}
-                  onToggleSort={onToggleSort}
-                />
+                {hasSortableHeaders ? (
+                  <SortableHeaderButton
+                    label="Date & Time"
+                    column="transTime"
+                    sortBy={sortBy}
+                    sortOrder={sortOrder}
+                    onToggleSort={onToggleSort}
+                  />
+                ) : (
+                  "Date & Time"
+                )}
               </th>
               <th scope="col" className="whitespace-nowrap px-3 py-2">
                 Transaction ID
@@ -390,9 +422,11 @@ export function TransactionsTable({
               <th scope="col" className="whitespace-nowrap px-3 py-2">
                 Payer
               </th>
-              <th scope="col" className="whitespace-nowrap px-3 py-2">
-                Phone
-              </th>
+              {showPhone && (
+                <th scope="col" className="whitespace-nowrap px-3 py-2">
+                  Phone
+                </th>
+              )}
               <th scope="col" className="whitespace-nowrap px-3 py-2">
                 Account Ref
               </th>
@@ -405,31 +439,47 @@ export function TransactionsTable({
               <th
                 scope="col"
                 aria-sort={
-                  sortBy === "amount"
-                    ? sortOrder === "asc"
-                      ? "ascending"
-                      : "descending"
-                    : "none"
+                  hasSortableHeaders
+                    ? sortBy === "amount"
+                      ? sortOrder === "asc"
+                        ? "ascending"
+                        : "descending"
+                      : "none"
+                    : undefined
                 }
                 className="whitespace-nowrap px-3 py-2 text-right"
               >
-                <SortableHeaderButton
-                  label="Amount"
-                  column="amount"
-                  sortBy={sortBy}
-                  sortOrder={sortOrder}
-                  onToggleSort={onToggleSort}
-                  align="right"
-                />
+                {hasSortableHeaders ? (
+                  <SortableHeaderButton
+                    label="Amount"
+                    column="amount"
+                    sortBy={sortBy}
+                    sortOrder={sortOrder}
+                    onToggleSort={onToggleSort}
+                    align="right"
+                  />
+                ) : (
+                  "Amount"
+                )}
               </th>
+              {hasActionColumn && (
+                <th scope="col" className="whitespace-nowrap px-3 py-2 text-right">
+                  {actionColumnHeader}
+                </th>
+              )}
             </tr>
           </thead>
 
           <tbody className="divide-y divide-border/60">
             {isLoading ? (
-              <TableSkeletonRows />
+              <TableSkeletonRows
+                showPhone={showPhone}
+                hasEditableCategory={typeof renderCategoryCell === "function"}
+                hasActionColumn={hasActionColumn}
+              />
             ) : (
               transactions.map((tx) => {
+                const rowKey = tx._id || tx.transId;
                 const timeParts = formatNairobiDateTimeParts(
                   tx.transTimeUtc || tx.transTime
                 );
@@ -439,71 +489,99 @@ export function TransactionsTable({
                     ? tx.rawBillRefNumber.trim()
                     : "";
                 const categoryLabel = tx.categoryName || "Uncategorized";
+                const desktopFeedback = renderRowFeedback
+                  ? renderRowFeedback(tx, { isMobile: false })
+                  : null;
 
                 return (
-                  <tr
-                    key={tx._id || tx.transId}
-                    className="transition-colors hover:bg-muted/45 dark:hover:bg-muted/35"
-                  >
-                    <td className="whitespace-nowrap px-3 py-1.5 tabular-nums">
-                      <span className="font-medium text-foreground">
-                        {timeParts.date}
-                      </span>
-                      {timeParts.time && (
-                        <span className="ml-1.5 text-[11px] text-muted-foreground">
-                          {timeParts.time}
-                        </span>
+                  <Fragment key={rowKey}>
+                    <tr
+                      className={cn(
+                        "transition-colors hover:bg-muted/45 dark:hover:bg-muted/35",
+                        desktopFeedback &&
+                          "bg-destructive/[0.04] hover:bg-destructive/[0.06]"
                       )}
-                    </td>
-
-                    <td className="whitespace-nowrap px-3 py-1.5">
-                      <CopyTransIdButton
-                        transId={tx.transId}
-                        copiedId={copiedId}
-                        onCopy={handleCopyTransId}
-                      />
-                    </td>
-
-                    <td className="max-w-[200px] truncate px-3 py-1.5 font-medium text-foreground">
-                      <span title={payer}>{payer}</span>
-                    </td>
-
-                    <td className="whitespace-nowrap px-3 py-1.5">
-                      <PhoneCell msisdn={tx.msisdn} />
-                    </td>
-
-                    <td className="max-w-[160px] truncate px-3 py-1.5 text-foreground/90">
-                      {billRef ? (
-                        <span title={billRef}>{billRef}</span>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </td>
-
-                    <td className="whitespace-nowrap px-3 py-1.5">
-                      {tx.categoryName ? (
+                    >
+                      <td className="whitespace-nowrap px-3 py-1.5 tabular-nums">
                         <span className="font-medium text-foreground">
-                          {categoryLabel}
+                          {timeParts.date}
                         </span>
-                      ) : (
-                        <span className="text-muted-foreground italic">
-                          Uncategorized
-                        </span>
+                        {timeParts.time && (
+                          <span className="ml-1.5 text-[11px] text-muted-foreground">
+                            {timeParts.time}
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="whitespace-nowrap px-3 py-1.5">
+                        <CopyTransIdButton
+                          transId={tx.transId}
+                          copiedId={copiedId}
+                          onCopy={handleCopyTransId}
+                        />
+                      </td>
+
+                      <td className="max-w-[200px] truncate px-3 py-1.5 font-medium text-foreground">
+                        <span title={payer}>{payer}</span>
+                      </td>
+
+                      {showPhone && (
+                        <td className="whitespace-nowrap px-3 py-1.5">
+                          <PhoneCell msisdn={tx.msisdn} />
+                        </td>
                       )}
-                    </td>
 
-                    <td className="whitespace-nowrap px-3 py-1.5">
-                      <StatusCell
-                        status={tx.status}
-                        requiresManualReview={Boolean(tx.requiresManualReview)}
-                        reviewReason={tx.reviewReason}
-                      />
-                    </td>
+                      <td className="max-w-[160px] truncate px-3 py-1.5 text-foreground/90">
+                        {billRef ? (
+                          <span title={billRef}>{billRef}</span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </td>
 
-                    <td className="whitespace-nowrap px-3 py-1.5 text-right font-semibold text-foreground tabular-nums">
-                      {formatTransactionAmount(tx)}
-                    </td>
-                  </tr>
+                      <td className="whitespace-nowrap px-3 py-1.5">
+                        {renderCategoryCell ? (
+                          renderCategoryCell(tx, { isMobile: false })
+                        ) : tx.categoryName ? (
+                          <span className="font-medium text-foreground">
+                            {categoryLabel}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground italic">
+                            Uncategorized
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="whitespace-nowrap px-3 py-1.5">
+                        <StatusCell
+                          status={tx.status}
+                          requiresManualReview={Boolean(tx.requiresManualReview)}
+                          reviewReason={tx.reviewReason}
+                        />
+                      </td>
+
+                      <td className="whitespace-nowrap px-3 py-1.5 text-right font-semibold text-foreground tabular-nums">
+                        {formatTransactionAmount(tx)}
+                      </td>
+
+                      {hasActionColumn && (
+                        <td className="whitespace-nowrap px-3 py-1.5 text-right">
+                          {renderActionCell(tx, { isMobile: false })}
+                        </td>
+                      )}
+                    </tr>
+                    {desktopFeedback && (
+                      <tr className="border-t-0! bg-destructive/[0.06] hover:bg-destructive/[0.06]">
+                        <td
+                          colSpan={colCount}
+                          className="px-3 py-1.5 text-[11px] font-medium text-destructive"
+                        >
+                          {desktopFeedback}
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
                 );
               })
             )}
@@ -525,11 +603,17 @@ export function TransactionsTable({
               typeof tx.rawBillRefNumber === "string"
                 ? tx.rawBillRefNumber.trim()
                 : "";
+            const mobileFeedback = renderRowFeedback
+              ? renderRowFeedback(tx, { isMobile: true })
+              : null;
 
             return (
               <article
                 key={tx._id || tx.transId}
-                className="flex flex-col gap-1.5 rounded-lg border border-border/80 bg-background/70 px-3 py-2.5 shadow-2xs dark:bg-card/60"
+                className={cn(
+                  "flex flex-col gap-1.5 rounded-lg border border-border/80 bg-background/70 px-3 py-2.5 shadow-2xs dark:bg-card/60",
+                  mobileFeedback && "border-destructive/45"
+                )}
               >
                 <div className="flex items-start justify-between gap-2">
                   <p className="min-w-0 truncate text-xs font-semibold text-foreground">
@@ -551,22 +635,24 @@ export function TransactionsTable({
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px]">
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                    <span
-                      className={cn(
-                        tx.categoryName
-                          ? "font-medium text-foreground"
-                          : "text-muted-foreground italic"
-                      )}
-                    >
-                      {tx.categoryName || "Uncategorized"}
-                    </span>
+                    {!renderCategoryCell && (
+                      <span
+                        className={cn(
+                          tx.categoryName
+                            ? "font-medium text-foreground"
+                            : "text-muted-foreground italic"
+                        )}
+                      >
+                        {tx.categoryName || "Uncategorized"}
+                      </span>
+                    )}
                     {billRef && (
                       <span className="text-muted-foreground">
                         Ref:{" "}
                         <span className="text-foreground/90">{billRef}</span>
                       </span>
                     )}
-                    <PhoneCell msisdn={tx.msisdn} />
+                    {showPhone && <PhoneCell msisdn={tx.msisdn} />}
                   </div>
 
                   <StatusCell
@@ -575,6 +661,27 @@ export function TransactionsTable({
                     reviewReason={tx.reviewReason}
                   />
                 </div>
+
+                {(renderCategoryCell || hasActionColumn) && (
+                  <div className="mt-1 flex items-center gap-2 border-t border-border/60 pt-2">
+                    {renderCategoryCell && (
+                      <div className="min-w-0 flex-1">
+                        {renderCategoryCell(tx, { isMobile: true })}
+                      </div>
+                    )}
+                    {hasActionColumn && (
+                      <div className="shrink-0">
+                        {renderActionCell(tx, { isMobile: true })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {mobileFeedback && (
+                  <div className="pt-0.5 text-[11px] font-medium text-destructive">
+                    {mobileFeedback}
+                  </div>
+                )}
               </article>
             );
           })
