@@ -140,7 +140,7 @@ app.set("io", io);
 // CORS
 const allowedOrigins = [
   "http://localhost:3000",
-  "http://localhost:3001",
+  "http://localhost:5173",
   "http://192.168.101.234:3000",
   "https://rainbow-sable-9cb080.netlify.app",
   "https://eusda-1.onrender.com", // Added Render production URL 
