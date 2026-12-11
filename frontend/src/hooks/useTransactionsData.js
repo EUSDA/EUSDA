@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import axios from "axios";
-import { fetchCategories, fetchTransactions } from "@/services/treasuryService";
+import {
+  extractApiError,
+  fetchCategories,
+  fetchTransactions,
+} from "@/services/treasuryService";
 
 const VALID_PERIODS = new Set(["today", "thisWeek", "thisMonth", "all", "custom"]);
 const VALID_STATUSES = new Set(["RECEIVED", "CATEGORIZED", "MANUAL_REVIEW"]);
@@ -117,20 +121,6 @@ function buildUrlParamsFromState(state) {
   }
 
   return next;
-}
-
-function extractApiError(error, fallback) {
-  if (!error) return fallback;
-  const status = error?.response?.status;
-  const serverMessage = error?.response?.data?.message;
-  if (status === 403) {
-    return serverMessage || "Access denied: Treasurers or Super Admins only.";
-  }
-  if (serverMessage) return serverMessage;
-  if (error.message === "Network Error") {
-    return "Cannot reach the treasury API server. Ensure the backend is running.";
-  }
-  return error.message || fallback;
 }
 
 export function useTransactionsData() {
