@@ -174,6 +174,31 @@ function createC2BTransactionController({
     }
   }
 
+  async function getReportTimeseries(req, res) {
+    try {
+      const { period, from, to, granularity } = req.query;
+      const data = await reportService.getTimeseriesReport({
+        period,
+        from,
+        to,
+        granularity,
+      });
+      return res.status(200).json(data);
+    } catch (err) {
+      return handleServiceError(res, err, "Failed to generate treasury timeseries report.");
+    }
+  }
+
+  async function getReportActivity(req, res) {
+    try {
+      const { weeks } = req.query;
+      const data = await reportService.getActivityReport({ weeks });
+      return res.status(200).json(data);
+    } catch (err) {
+      return handleServiceError(res, err, "Failed to generate transaction activity report.");
+    }
+  }
+
   async function listCategories(req, res) {
     try {
       const includeInactive = req.query.includeInactive === "true";
@@ -231,6 +256,8 @@ function createC2BTransactionController({
     manuallyCategorizeTransaction,
     listQuarantinedCallbacks,
     getReportSummary,
+    getReportTimeseries,
+    getReportActivity,
     listCategories,
     createCategory,
     updateCategory,
