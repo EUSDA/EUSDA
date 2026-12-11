@@ -31,7 +31,7 @@ export default function DashboardPage() {
   } = useDashboardData();
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-[1440px] flex-col gap-2.5 px-4 py-2.5 sm:px-6 lg:overflow-hidden">
+    <div className="mx-auto flex h-full w-full max-w-360 flex-col gap-2.5 px-4 py-2.5 sm:px-6 lg:overflow-hidden">
       {/* Header + Top-right period filter */}
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
