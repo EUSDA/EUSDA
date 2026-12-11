@@ -56,11 +56,11 @@ function TopNavBar({
         <nav
             aria-label="Main navigation"
             className={cn(
-                "sticky top-0 z-50 w-full border-b border-border bg-background/90 text-foreground shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/80",
+                "sticky top-0 z-50 w-full border-b border-border bg-background/90 text-foreground shadow-sm backdrop-blur supports-backdrop-filter:bg-background/80",
                 className
             )}
         >
-            <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
+            <div className="mx-auto max-w-360 px-4 sm:px-6 lg:px-8">
                 <div className="flex flex-wrap items-center gap-x-4 md:h-16 md:flex-nowrap">
                     <Link
                         to={brandHref}
@@ -120,7 +120,7 @@ function TopNavBar({
                     <form
                         role="search"
                         onSubmit={handleSearch}
-                        className="order-last w-full pb-3 md:order-none md:flex-1 md:pb-0"
+                        className="order-last w-full pb-3 md:order-0 md:flex-1 md:pb-0"
                     >
                         <div className="relative mx-auto w-full md:max-w-md">
                             <Search
