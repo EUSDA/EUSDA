@@ -16,6 +16,7 @@ function createTrxdataRouter(controllerDeps = {}) {
   router.get("/categories", authenticateToken, requireTreasurer, controller.listCategories);
   router.post("/categories", authenticateToken, requireTreasurer, controller.createCategory);
   router.patch("/categories/:id", authenticateToken, requireTreasurer, controller.updateCategory);
+  router.delete("/categories/:id", authenticateToken, requireTreasurer, controller.deleteCategory);
 
   router.get(
     "/transactions/review-queue",
