@@ -10,6 +10,8 @@ import { useAuth } from "./hooks/useAuth";
 const LoginPage = lazy(() => import("./pages/login"));
 const DashboardPage = lazy(() => import("./pages/dashboard"));
 const TransactionsPage = lazy(() => import("./pages/transactions"));
+const ReviewQueuePage = lazy(() => import("./pages/review-queue"));
+const CategoriesPage = lazy(() => import("./pages/categories"));
 
 function PageLoader() {
   return (
@@ -58,6 +60,8 @@ export default function App() {
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/transactions" element={<TransactionsPage />} />
+              <Route path="/review-queue" element={<ReviewQueuePage />} />
+              <Route path="/categories" element={<CategoriesPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Route>
