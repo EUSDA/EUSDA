@@ -17,11 +17,15 @@ function createC2BTransactionController({
     if (status >= 500) {
       logger.error(`[C2B Controller] ${fallbackMessage}:`, err.message);
     }
-    return res.status(status).json({
+    const body = {
       success: false,
       code: err.code || "SERVER_ERROR",
       message: status >= 500 ? fallbackMessage : err.message,
-    });
+    };
+    if (status < 500 && err.details && typeof err.details === "object") {
+      Object.assign(body, err.details);
+    }
+    return res.status(status).json(body);
   }
 
   /**
@@ -247,6 +251,24 @@ function createC2BTransactionController({
     }
   }
 
+  async function deleteCategory(req, res) {
+    try {
+      const { note } = req.body || {};
+      const deleted = await categoryService.deleteCategory(req.params.id, {
+        actor: getActor(req),
+        note,
+      });
+      return res.status(200).json({
+        success: true,
+        message: "Category deleted permanently.",
+        deletedCategoryId: String(deleted._id),
+        category: deleted,
+      });
+    } catch (err) {
+      return handleServiceError(res, err, "Failed to delete transaction category.");
+    }
+  }
+
   return {
     handleC2BConfirmation,
     validateC2B,
@@ -261,6 +283,7 @@ function createC2BTransactionController({
     listCategories,
     createCategory,
     updateCategory,
+    deleteCategory,
   };
 }
 
