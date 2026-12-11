@@ -39,6 +39,18 @@ function createTrxdataRouter(controllerDeps = {}) {
     requireTreasurer,
     controller.getReportSummary
   );
+  router.get(
+    "/reports/timeseries",
+    authenticateToken,
+    requireTreasurer,
+    controller.getReportTimeseries
+  );
+  router.get(
+    "/reports/activity",
+    authenticateToken,
+    requireTreasurer,
+    controller.getReportActivity
+  );
 
   return router;
 }
